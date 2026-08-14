@@ -6990,6 +6990,60 @@ fn resolve_model_list_inherits_agent_type_and_api_backend() {
     }
 }
 #[test]
+fn resolve_model_list_inherits_reasoning_effort_metadata_from_default() {
+    let cfg = Config::default();
+    let dm = crate::models::default_model();
+    let defaults = default_model_entries(&EndpointsConfig::default());
+    let default_info = &defaults.get(dm).expect("default model").info;
+    assert!(default_info.supports_reasoning_effort);
+    assert!(!default_info.reasoning_efforts.is_empty());
+
+    // This is the shape produced when the remote catalog omits all three
+    // reasoning-effort capability fields.
+    let mut prefetched = IndexMap::new();
+    prefetched.insert(
+        dm.to_owned(),
+        prefetch_model_entry(dm, DEFAULT_CONTEXT_WINDOW, ApiBackend::default()),
+    );
+    let resolved = resolve_model_list(&cfg, Some(prefetched));
+    let resolved_info = &resolved.get(dm).expect("model must exist").info;
+    assert_eq!(
+        resolved_info.supports_reasoning_effort,
+        default_info.supports_reasoning_effort
+    );
+    assert_eq!(
+        resolved_info.reasoning_effort,
+        default_info.reasoning_effort
+    );
+    assert_eq!(
+        resolved_info.reasoning_efforts,
+        default_info.reasoning_efforts
+    );
+
+    // A remote entry that already declares capability metadata remains
+    // authoritative.
+    let mut explicit = prefetch_model_entry(dm, DEFAULT_CONTEXT_WINDOW, ApiBackend::default());
+    explicit.info.supports_reasoning_effort = true;
+    explicit.info.reasoning_effort = Some(ReasoningEffort::Low);
+    explicit.info.reasoning_efforts = vec![ReasoningEffortOption {
+        id: "low".to_owned(),
+        value: ReasoningEffort::Low,
+        label: "Low".to_owned(),
+        description: None,
+        default: true,
+    }];
+    let mut prefetched = IndexMap::new();
+    prefetched.insert(dm.to_owned(), explicit);
+    let resolved = resolve_model_list(&cfg, Some(prefetched));
+    let resolved_info = &resolved.get(dm).expect("model must exist").info;
+    assert_eq!(resolved_info.reasoning_effort, Some(ReasoningEffort::Low));
+    assert_eq!(resolved_info.reasoning_efforts.len(), 1);
+    assert_eq!(
+        resolved_info.reasoning_efforts[0].value,
+        ReasoningEffort::Low
+    );
+}
+#[test]
 fn hub_config_default_has_no_url() {
     assert!(HubConfig::default().url.is_none());
     assert!(!HubConfig::default().is_enabled());
