@@ -3523,6 +3523,29 @@ pub(crate) fn resolve_model_list(
                 if entry.info.api_backend == ApiBackend::default() {
                     entry.info.api_backend.clone_from(&donor.info.api_backend);
                 }
+                // The remote /models response may omit all reasoning-effort
+                // capability fields. In that case the parser represents the
+                // omission as `false` plus an empty menu, which would erase
+                // the richer bundled metadata for the same model. Preserve
+                // the bundled capability only for that exact missing shape;
+                // explicit remote capability metadata remains authoritative.
+                if !entry.info.supports_reasoning_effort
+                    && entry.info.reasoning_efforts.is_empty()
+                    && donor.info.supports_reasoning_effort
+                    && !donor.info.reasoning_efforts.is_empty()
+                {
+                    tracing::debug!(
+                        model_key = %key,
+                        model = %entry.info.model,
+                        "prefetched model missing reasoning-effort metadata, inheriting from bundled default"
+                    );
+                    entry.info.reasoning_effort = donor.info.reasoning_effort;
+                    entry.info.supports_reasoning_effort = donor.info.supports_reasoning_effort;
+                    entry
+                        .info
+                        .reasoning_efforts
+                        .clone_from(&donor.info.reasoning_efforts);
+                }
             }
             if resolved.contains_key(key) {
                 tracing::debug!(model_key = %key, "prefetched model overriding default");

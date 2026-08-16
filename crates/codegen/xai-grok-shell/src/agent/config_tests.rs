@@ -7053,6 +7053,46 @@ fn resolve_model_list_inherits_agent_type_and_api_backend() {
     }
 }
 #[test]
+fn resolve_model_list_preserves_reasoning_effort_metadata_when_remote_omits_it() {
+    let cfg = Config::default();
+    let model = crate::models::default_model();
+    let defaults = default_model_entries(&EndpointsConfig::default());
+    let bundled = &defaults.get(model).expect("bundled model").info;
+    assert!(bundled.supports_reasoning_effort);
+    assert!(!bundled.reasoning_efforts.is_empty());
+
+    // This is the shape produced when /models omits all capability fields.
+    let mut prefetched = IndexMap::new();
+    prefetched.insert(
+        model.to_owned(),
+        prefetch_model_entry(model, DEFAULT_CONTEXT_WINDOW, ApiBackend::default()),
+    );
+    let resolved = resolve_model_list(&cfg, Some(prefetched));
+    let info = &resolved.get(model).expect("resolved model").info;
+    assert!(info.supports_reasoning_effort);
+    assert_eq!(info.reasoning_effort, bundled.reasoning_effort);
+    assert_eq!(info.reasoning_efforts, bundled.reasoning_efforts);
+
+    // Explicit remote metadata remains authoritative.
+    let mut explicit = prefetch_model_entry(model, DEFAULT_CONTEXT_WINDOW, ApiBackend::default());
+    explicit.info.supports_reasoning_effort = true;
+    explicit.info.reasoning_effort = Some(ReasoningEffort::Low);
+    explicit.info.reasoning_efforts = vec![ReasoningEffortOption {
+        id: "low".to_owned(),
+        value: ReasoningEffort::Low,
+        label: "Low".to_owned(),
+        description: None,
+        default: true,
+    }];
+    let mut prefetched = IndexMap::new();
+    prefetched.insert(model.to_owned(), explicit);
+    let resolved = resolve_model_list(&cfg, Some(prefetched));
+    let info = &resolved.get(model).expect("resolved model").info;
+    assert_eq!(info.reasoning_effort, Some(ReasoningEffort::Low));
+    assert_eq!(info.reasoning_efforts.len(), 1);
+    assert_eq!(info.reasoning_efforts[0].value, ReasoningEffort::Low);
+}
+#[test]
 fn hub_config_default_has_no_url() {
     assert!(HubConfig::default().url.is_none());
     assert!(!HubConfig::default().is_enabled());
